@@ -29,7 +29,11 @@ Pour contrôler une image précise, ajouter son numéro en partant de zéro. Le 
 ./film ../assets 105 120 | magick -size 1920x1080 -depth 8 rgb:- frame.png
 ```
 
-Le moteur répartit la durée entière entre les pages, avec un minimum de six secondes par page. L’écriture ralentit là où les traits sont denses. La signature se trace ensuite. La dernière transition se termine à la première image de la période suivante. Pour la projection, activer la répétition du fichier dans le lecteur et désactiver l’affichage du nom du fichier.
+Par défaut, le moteur répartit la durée à parts égales entre les pages, avec un minimum de six secondes par page.
+
+Pour donner plus de temps aux textes longs, ajouter un fichier facultatif `timing` à côté de `story`. Inscrire un nombre entier d’images par page, dans le même ordre. Chaque valeur doit atteindre au moins 180 images. La somme doit être égale à la durée demandée en secondes multipliée par 30. Par exemple, pour une boucle de 16 secondes sur deux pages, utiliser 210 puis 270 sur deux lignes. Ce mode ajuste aussi le tracé pour maintenir le texte complet au moins 2,7 secondes avant le fondu, signature comprise dans ce temps de lecture.
+
+L’écriture ralentit là où les traits sont denses. La signature se trace ensuite. La dernière transition se termine à la première image de la période suivante. Pour la projection, activer la répétition du fichier dans le lecteur et désactiver l’affichage du nom du fichier.
 
 ## Ressources
 

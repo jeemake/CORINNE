@@ -155,7 +155,7 @@ struct Page {
             }
         }
     }
-    void write(Canvas &out, double t, double len) const {
+    void write(Canvas &out, double t, double len, bool timed) const {
         int count = int(lines.size()) - signedNote;
         int total = -8, width = 0;
         for (int i = 0; i < count; i++) {
@@ -164,7 +164,15 @@ struct Page {
         }
         double fade = ease((len - .65 - t) / .64);
         double travel = min(3.05, 1. + width / 1290.);
-        double start = 1.15;
+        double start = timed ? .92 : 1.15;
+        double signatureTime = timed ? .63 : .79;
+        if (timed) {
+            // Keep the completed note on screen for at least 2.7 seconds
+            // before the fade. Reserve the signature time inside that hold.
+            travel = min(.72 + width / 1650., len - 1.29 - 2.7 - start - .06 * (count - 1));
+            if (travel <= 0)
+                throw runtime_error("Too many lines for this duration");
+        }
         int top = (signedNote ? 554 : 592) - total / 2;
         for (int i = 0; i < count; i++) {
             const Ink &row = lines[i];
@@ -177,7 +185,7 @@ struct Page {
         if (signedNote) {
             auto &sign = lines.back();
             int cy = min(844, max(755, top + sign.h / 2 + 13));
-            sign.draw(out, x + 156, cy, accent, ease((t - start - .16) / .79), fade);
+            sign.draw(out, x + 156, cy, accent, ease((t - start - .16) / signatureTime), fade);
         }
     }
 };
@@ -245,7 +253,8 @@ struct Film {
     Canvas logo;
     vector<Page> pages;
     vector<Byte> fibre;
-    explicit Film(const fs::path &dir)
+    vector<int> cuts;
+    Film(const fs::path &dir, int frames)
         : title(dir / "title.pgm"), stroke(dir / "stroke.pgm"),
           logo(rgb(dir / "logo.rgb", 188 * 53)), fibre(N) {
         if (title.w > 820 || title.h > 210 || stroke.w > 340 || stroke.h > 50)
@@ -260,6 +269,21 @@ struct Film {
             }
         if (pages.empty())
             throw runtime_error("Missing or empty story");
+        // Optional, integer frame counts avoid accumulating timecode drift.
+        if (fs::exists(dir / "timing")) {
+            ifstream durations(dir / "timing");
+            int used = 0;
+            for (size_t i = 0; i < pages.size(); ++i) {
+                int count;
+                if (!(durations >> count) || count < FPS * 6 || count > frames - used)
+                    throw runtime_error("Invalid page duration");
+                used += count;
+                cuts.push_back(used);
+            }
+            string extra;
+            if (used != frames || durations >> extra)
+                throw runtime_error("Timing must match the story and total duration");
+        }
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++) {
                 int i = x + y * W;
@@ -283,6 +307,13 @@ struct Film {
         double pos = time * pages.size(), len = frames / double(FPS) / pages.size();
         int n = int(pos);
         double local = (pos - n) * len;
+        if (!cuts.empty()) {
+            int tick = (index + 24) % frames;
+            n = int(upper_bound(cuts.begin(), cuts.end(), tick) - cuts.begin());
+            int first = n ? cuts[n - 1] : 0;
+            len = (cuts[n] - first) / double(FPS);
+            local = (tick - first) / double(FPS);
+        }
         const Page &page = pages[n];
         constexpr double overlap = .80;
         bool beginning = local < overlap;
@@ -340,7 +371,7 @@ struct Film {
         title.draw(out, cx, 213, pen);
         stroke.draw(out, cx + 32, 336, mix(accent, {255, 144, 35}, .56), ease((local - .8) / .98),
                     ease((len - local) / .52));
-        page.write(out, local, len);
+        page.write(out, local, len, !cuts.empty());
         int lx = int(mix(a.mark, b.mark, f)) - 94;
         for (int y = 0; y < 53; y++)
             for (int x = 0; x < 188; x++) {
@@ -358,7 +389,7 @@ int main(int argc, char **argv) try {
     if (seconds < 6 || seconds > 3600)
         throw runtime_error("Duration outside 6..3600 seconds");
     int frames = seconds * FPS;
-    Film film(argv[1]);
+    Film film(argv[1], frames);
     if (seconds < 6 * int(film.pages.size()))
         throw runtime_error("Allow at least 6 seconds per page");
     int first = argc == 4 ? stoi(argv[3]) : 0;
