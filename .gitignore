@@ -1,0 +1,9 @@
+# Safe default for a public renderer. Explicitly allow only source files.
+*
+!/.gitignore
+!/Makefile
+!/README.md
+!/film.cpp
+!/render.sh
+!/demo.sh
+!/test.sh
